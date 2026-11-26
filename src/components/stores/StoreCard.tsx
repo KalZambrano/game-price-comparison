@@ -1,4 +1,4 @@
-import type { Deal } from "@/services/cheapshark";
+import { getHiResThumb, type Deal } from "@/services/cheapshark";
 import DealSkeleton from "../skeleton/DealSkeleton";
 import { useState } from "react";
 
@@ -99,9 +99,9 @@ export default function StoreCard({
       {/* TOOLTIP */}
       {tooltip.visible && (
         <img
-          src={tooltip.image}
+          src={getHiResThumb(tooltip.image)}
           className="
-            fixed z-50 max-w-40 max-h-24
+            fixed z-50 w-56 h-auto
             rounded-lg shadow-xl
             pointer-events-none
             border border-zinc-700
