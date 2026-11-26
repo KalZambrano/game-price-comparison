@@ -46,7 +46,6 @@ export default function StoresGrid() {
           const deals = await getDeals({
             storeID: storeId.toString(),
             pageSize: 7,
-            desc: true,
           });
           return [storeId, deals] as const;
         })
