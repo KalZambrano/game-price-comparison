@@ -94,7 +94,7 @@ export const SearchBar: React.FC = () => {
             placeholder="Buscar juegos..."
             aria-autocomplete="list"
             aria-controls="game-suggestions"
-            aria-expanded={showResults && results.length > 0}
+            aria-expanded={showResults && results.length > 0 && isFocused}
             className="block w-full pl-10 pr-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
           />
         </div>
