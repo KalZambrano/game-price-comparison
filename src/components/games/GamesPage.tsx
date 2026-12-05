@@ -22,7 +22,13 @@ export default function GamesPage() {
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    setId(urlParams.get("link"));
+    const link = urlParams.get("link")?.trim();
+    if (!link) {
+      setError(true);
+      setLoading(false);
+      return;
+    }
+    setId(link);
   }, []);
 
   useEffect(() => {
