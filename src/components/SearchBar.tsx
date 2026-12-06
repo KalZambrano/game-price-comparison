@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { searchGames } from "../services/cheapshark";
 import type { GameLookup } from "../services/cheapshark";
 
@@ -9,69 +9,92 @@ export const SearchBar: React.FC = () => {
   const [showResults, setShowResults] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
-  const handleSearch = async (searchQuery: string) => {
-    setQuery(searchQuery);
+  const q = query.trim();
 
-    if (searchQuery.length < 2) {
+  useEffect(() => {
+    if (q.length < 2) {
       setResults([]);
       setShowResults(false);
+      setLoading(false);
       return;
     }
 
+    const controller = new AbortController();
     setLoading(true);
-    try {
-      const games = await searchGames(searchQuery);
-      setResults(games.slice(0, 4));
-      setShowResults(true);
-    } catch (error) {
-      console.error("Error searching games:", error);
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+    setShowResults(true);
 
-  const q = query.trim();
+    const timer = setTimeout(async () => {
+      try {
+        const games = await searchGames(q, {
+          limit: 5,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setResults(games);
+        setShowResults(true);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        console.error("Error searching games:", error);
+        setResults([]);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [q]);
 
   return (
     <div className="relative w-full max-w-2xl">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <svg 
-              className="h-5 w-5 text-gray-400" 
-              xmlns="http://www.w3.org/2000/svg" 
-              viewBox="0 0 20 20" 
+            <svg
+              className="h-5 w-5 text-gray-400"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 20 20"
               fill="currentColor"
               aria-hidden="true"
             >
-              <path fillRule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clipRule="evenodd" />
+              <path
+                fillRule="evenodd"
+                d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"
+                clipRule="evenodd"
+              />
             </svg>
           </div>
           <input
             id="game-search"
             type="text"
             value={query}
-            onChange={(e) => handleSearch(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 if (q.length >= 2) {
                   window.location.href = `/search/?query=${encodeURIComponent(q)}`;
                 }
+              } else if (e.key === "Escape") {
+                setIsFocused(false);
+                (e.target as HTMLInputElement).blur();
               }
             }}
             onFocus={() => {
               setIsFocused(true);
-              setShowResults(true);
+              if (q.length >= 2) setShowResults(true);
             }}
             onBlur={() => {
-              setTimeout(() => setIsFocused(false), 200);
+              setIsFocused(false);
             }}
             placeholder="Buscar juegos..."
             aria-autocomplete="list"
             aria-controls="game-suggestions"
-            aria-expanded={showResults && results.length > 0}
+            aria-expanded={showResults && results.length > 0 && isFocused}
             className="block w-full pl-10 pr-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
           />
         </div>
@@ -107,6 +130,8 @@ export const SearchBar: React.FC = () => {
       {showResults && results.length > 0 && isFocused && (
         <div
           id="game-suggestions"
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
           className="absolute right-0 top-full mt-2 w-full bg-gray-800 border border-gray-700 rounded-xl shadow-2xl max-h-96 overflow-y-auto z-50 backdrop-blur-lg bg-opacity-95"
           role="listbox"
           aria-label="Sugerencias de juegos"
@@ -136,11 +161,13 @@ export const SearchBar: React.FC = () => {
         </div>
       )}
 
-      {showResults && results.length === 0 && query.length >= 2 && isFocused && (
-        <div 
-          className="absolute top-full mt-2 w-full bg-gray-800/95 backdrop-blur-lg border border-gray-700 rounded-xl shadow-2xl p-4 text-center text-gray-300" 
-          role="status" 
-          aria-live="polite" 
+      {showResults && results.length === 0 && q.length >= 2 && isFocused && (
+        <div
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute top-full mt-2 w-full bg-gray-800/95 backdrop-blur-lg border border-gray-700 rounded-xl shadow-2xl p-4 text-center text-gray-300"
+          role="status"
+          aria-live="polite"
           aria-label="Resultado de búsqueda"
         >
           {loading ? (
@@ -149,7 +176,7 @@ export const SearchBar: React.FC = () => {
               <span>Buscando juegos...</span>
             </div>
           ) : (
-            'No se encontraron resultados para tu búsqueda'
+            "No se encontraron resultados para tu búsqueda"
           )}
         </div>
       )}

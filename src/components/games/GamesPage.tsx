@@ -1,19 +1,34 @@
 import { useState, useEffect } from "react";
-import { getGameInfo, getStores } from "@/services/cheapshark";
-import type { GameInfo, Store } from "@/services/cheapshark";
+import {
+  getDealLookup,
+  getGameInfo,
+  getStores,
+  getStoreName,
+  getStoreIcon,
+} from "@/services/cheapshark";
+import type { DealLookup, GameInfo, Store } from "@/services/cheapshark";
 import { TbRosetteDiscount, TbRosetteDiscountOff } from "react-icons/tb";
-import { FaChevronLeft } from "react-icons/fa";
+import { FaChevronLeft, FaSteam } from "react-icons/fa";
+import { SiMetacritic } from "react-icons/si";
+import { GameImage } from "@/components/GameImage";
 
 export default function GamesPage() {
   const [id, setId] = useState<string | null>(null);
   const [gameInfo, setGameInfo] = useState<GameInfo | null>(null);
+  const [ratings, setRatings] = useState<DealLookup["gameInfo"] | null>(null);
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    setId(urlParams.get("link"));
+    const link = urlParams.get("link")?.trim();
+    if (!link) {
+      setError(true);
+      setLoading(false);
+      return;
+    }
+    setId(link);
   }, []);
 
   useEffect(() => {
@@ -44,15 +59,28 @@ export default function GamesPage() {
     };
   }, [id]);
 
-  const getStoreName = (storeID: string) => {
-    const store = stores.find((s) => s.storeID === storeID);
-    return store?.storeName || "Unknown Store";
-  };
+  useEffect(() => {
+    setRatings(null);
+    const dealID = gameInfo?.deals?.[0]?.dealID;
+    if (!dealID) return;
 
-  const getStoreImage = (storeID: string) => {
-    const store = stores.find((s) => s.storeID === storeID);
-    return store?.images?.logo || "";
-  };
+    const controller = new AbortController();
+
+    getDealLookup(dealID, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setRatings(res.gameInfo);
+        }
+      })
+      .catch((e) => {
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        console.error("Error loading deal ratings:", e);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [gameInfo]);
 
   const formatDate = (timestamp: number) => {
     return new Date(timestamp * 1000).toLocaleDateString("es-ES", {
@@ -73,13 +101,35 @@ export default function GamesPage() {
     );
   }
 
-  // console.log(gameInfo);
-  // console.log(stores);
-
   const dealsWithDiscount =
     gameInfo?.deals.filter((deal) => parseFloat(deal.savings) > 0) || [];
   const dealsWithoutDiscount =
     gameInfo?.deals.filter((deal) => parseFloat(deal.savings) === 0) || [];
+
+  const steamPercent = parseInt(ratings?.steamRatingPercent || "0", 10);
+  const steamCount = parseInt(ratings?.steamRatingCount || "0", 10);
+  const hasSteamRating = steamPercent > 0 && Boolean(ratings?.steamRatingText);
+  const steamColorClass =
+    steamPercent >= 80
+      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25"
+      : steamPercent >= 50
+        ? "bg-yellow-500/15 text-yellow-300 border-yellow-500/30 hover:bg-yellow-500/25"
+        : "bg-red-500/15 text-red-300 border-red-500/30 hover:bg-red-500/25";
+
+  const metacriticScore = parseInt(ratings?.metacriticScore || "0", 10);
+  const hasMetacritic = metacriticScore > 0;
+  const metacriticColorClass =
+    metacriticScore >= 75
+      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25"
+      : metacriticScore >= 50
+        ? "bg-yellow-500/15 text-yellow-300 border-yellow-500/30 hover:bg-yellow-500/25"
+        : "bg-red-500/15 text-red-300 border-red-500/30 hover:bg-red-500/25";
+
+  const hasReleaseDate = Boolean(ratings?.releaseDate && ratings.releaseDate > 0);
+  const steamAppID =
+    gameInfo?.info.steamAppID && gameInfo.info.steamAppID !== "0"
+      ? gameInfo.info.steamAppID
+      : null;
 
   return (
     <>
@@ -118,20 +168,81 @@ export default function GamesPage() {
             <section className="mb-12 mx-auto w-full max-w-7xl px-4">
               <div className="bg-gray-800/50 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6 shadow-lg">
                 <div className="flex flex-col lg:flex-row gap-8 items-center">
-                  <img
-                    src={gameInfo.info.thumb}
+                  <GameImage
+                    thumb={gameInfo.info.thumb}
+                    steamAppID={gameInfo.info.steamAppID}
                     alt={gameInfo.info.title}
-                    className="w-full max-w-xs rounded-xl shadow-2xl transition-transform hover:scale-105 duration-300"
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement;
-                      target.src =
-                        "https://via.placeholder.com/300x400/1f2937/9ca3af?text=No+Image";
-                    }}
+                    className="max-w-md rounded-xl shadow-2xl group"
                   />
                   <div className="flex-1">
                     <h1 className="text-3xl lg:text-4xl font-bold mb-4 text-white">
                       {gameInfo.info.title}
                     </h1>
+                    {(hasSteamRating || hasMetacritic || hasReleaseDate) && (
+                      <div className="flex flex-wrap items-center gap-3 mb-4">
+                        {hasSteamRating &&
+                          (steamAppID ? (
+                            <a
+                              href={`https://store.steampowered.com/app/${steamAppID}/`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="Ver en Steam"
+                              className={`inline-flex items-center gap-2 border rounded-lg px-3 py-1.5 text-sm transition-colors ${steamColorClass}`}
+                            >
+                              <FaSteam className="text-base shrink-0" aria-hidden="true" />
+                              <span className="font-bold">{steamPercent}%</span>
+                              <span>{ratings?.steamRatingText}</span>
+                              {steamCount > 0 && (
+                                <span className="text-gray-400">
+                                  ({steamCount.toLocaleString("es-ES")} reseñas)
+                                </span>
+                              )}
+                            </a>
+                          ) : (
+                            <div
+                              className={`inline-flex items-center gap-2 border rounded-lg px-3 py-1.5 text-sm ${steamColorClass}`}
+                            >
+                              <FaSteam className="text-base shrink-0" aria-hidden="true" />
+                              <span className="font-bold">{steamPercent}%</span>
+                              <span>{ratings?.steamRatingText}</span>
+                              {steamCount > 0 && (
+                                <span className="text-gray-400">
+                                  ({steamCount.toLocaleString("es-ES")} reseñas)
+                                </span>
+                              )}
+                            </div>
+                          ))}
+
+                        {hasMetacritic &&
+                          (ratings?.metacriticLink ? (
+                            <a
+                              href={`https://www.metacritic.com${ratings.metacriticLink}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="Ver en Metacritic"
+                              className={`inline-flex items-center gap-2 border rounded-lg px-3 py-1.5 text-sm transition-colors ${metacriticColorClass}`}
+                            >
+                              <SiMetacritic className="text-base shrink-0" aria-hidden="true" />
+                              <span>Metacritic</span>
+                              <span className="font-bold">{metacriticScore}</span>
+                            </a>
+                          ) : (
+                            <div
+                              className={`inline-flex items-center gap-2 border rounded-lg px-3 py-1.5 text-sm ${metacriticColorClass}`}
+                            >
+                              <SiMetacritic className="text-base shrink-0" aria-hidden="true" />
+                              <span>Metacritic</span>
+                              <span className="font-bold">{metacriticScore}</span>
+                            </div>
+                          ))}
+
+                        {hasReleaseDate && ratings && (
+                          <span className="text-sm text-gray-400">
+                            Lanzamiento: {formatDate(ratings.releaseDate)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="bg-gray-800/70 p-4 rounded-lg border border-gray-700/50">
                       <h2 className="text-xl font-semibold text-gray-300 mb-3 flex items-center gap-2">
                         💰 Precio Histórico Más Bajo
@@ -171,8 +282,8 @@ export default function GamesPage() {
                     .sort((a, b) => parseFloat(a.price) - parseFloat(b.price))
                     .map((deal) => {
                       const savings = parseFloat(deal.savings);
-                      const storeName = getStoreName(deal.storeID);
-                      const storeImage = getStoreImage(deal.storeID);
+                      const storeName = getStoreName(stores, deal.storeID);
+                      const storeImage = getStoreIcon(stores, deal.storeID);
 
                       return (
                         <div
@@ -181,17 +292,18 @@ export default function GamesPage() {
                         >
                           {/* Cabecera: tienda */}
                           <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-gray-700/50">
-                            <img
-                              src={`https://www.cheapshark.com/${storeImage}`}
-                              alt={storeName}
-                              title={storeName}
-                              className="w-9 h-9 shrink-0 rounded-full bg-gray-700 p-1.5 object-contain"
-                              onError={(e) => {
-                                const target = e.target as HTMLImageElement;
-                                target.src =
-                                  "https://via.placeholder.com/32/1f2937/9ca3af?text=ST";
-                              }}
-                            />
+                            {storeImage && (
+                              <img
+                                src={`https://www.cheapshark.com/${storeImage}`}
+                                alt={storeName}
+                                title={storeName}
+                                className="w-9 h-9 shrink-0 rounded-full bg-gray-700 p-1.5 object-contain"
+                                onError={(e) => {
+                                  const target = e.target as HTMLImageElement;
+                                  target.style.display = "none";
+                                }}
+                              />
+                            )}
                             <span
                               title={storeName}
                               className="font-semibold text-gray-200 text-sm truncate"
@@ -251,8 +363,8 @@ export default function GamesPage() {
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
                 {dealsWithoutDiscount.map((deal) => {
-                  const storeName = getStoreName(deal.storeID);
-                  const storeImage = getStoreImage(deal.storeID);
+                  const storeName = getStoreName(stores, deal.storeID);
+                  const storeImage = getStoreIcon(stores, deal.storeID);
 
                   return (
                     <article
@@ -261,17 +373,18 @@ export default function GamesPage() {
                       className="group h-full flex flex-col bg-gray-800/50 backdrop-blur-sm border border-gray-700/50 rounded-xl p-5 hover:border-gray-500/70 hover:bg-gray-800/70 hover:shadow-lg transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-400"
                     >
                       <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-gray-700/50">
-                        <img
-                          src={`https://www.cheapshark.com/${storeImage}`}
-                          alt={storeName}
-                          title={storeName}
-                          className="w-9 h-9 shrink-0 rounded-full bg-gray-700 p-1.5 object-contain"
-                          onError={(e) => {
-                            const target = e.target as HTMLImageElement;
-                            target.src =
-                              "https://via.placeholder.com/32/1f2937/9ca3af?text=ST";
-                          }}
-                        />
+                        {storeImage && (
+                          <img
+                            src={`https://www.cheapshark.com/${storeImage}`}
+                            alt={storeName}
+                            title={storeName}
+                            className="w-9 h-9 shrink-0 rounded-full bg-gray-700 p-1.5 object-contain"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = "none";
+                            }}
+                          />
+                        )}
                         <span
                           title={storeName}
                           className="font-semibold text-gray-200 text-sm truncate"

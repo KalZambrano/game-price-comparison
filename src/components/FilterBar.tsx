@@ -1,12 +1,25 @@
 import React from "react";
 import type { Store } from "../services/cheapshark";
 
+export const DEFAULT_SORT = "Deal Rating";
+
+export const SORT_OPTIONS = [
+  { value: "Deal Rating", label: "Mejor oferta" },
+  { value: "Savings", label: "Mayor descuento" },
+  { value: "Price", label: "Precio más bajo" },
+  { value: "Release", label: "Más reciente" },
+  { value: "Title", label: "Título A-Z" },
+] as const;
+
+export const VALID_SORTS = new Set<string>(SORT_OPTIONS.map((o) => o.value));
+
 interface FilterBarProps {
   stores: Store[];
   selectedStore: string;
   sortBy: string;
   onStoreChange: (storeId: string) => void;
   onSortChange: (sort: string) => void;
+  onReset?: () => void;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
@@ -15,8 +28,10 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   sortBy,
   onStoreChange,
   onSortChange,
+  onReset,
 }) => {
   const activeStores = stores.filter((store) => store.isActive === 1);
+  const hasActiveFilters = selectedStore !== "" || sortBy !== DEFAULT_SORT;
 
   return (
     <div className="bg-gradient-to-br from-gray-900/95 to-gray-800/95 backdrop-blur-lg rounded-xl border border-gray-700/50 shadow-xl p-5 mb-8 transition-all duration-300 hover:shadow-2xl hover:border-gray-600/50">
@@ -80,14 +95,26 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             "
             aria-label="Ordenar por criterio"
           >
-            <option value="Deal Rating">Mejor oferta</option>
-            <option value="Savings">Mayor descuento</option>
-            <option value="Price">Precio más bajo</option>
-            <option value="Release">Más reciente</option>
-            <option value="Title">Título A-Z</option>
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
+
+      {hasActiveFilters && onReset && (
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={onReset}
+            className="text-xs text-blue-400 hover:text-blue-300 underline underline-offset-4 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/70 rounded"
+          >
+            Limpiar filtros
+          </button>
+        </div>
+      )}
     </div>
   );
 };

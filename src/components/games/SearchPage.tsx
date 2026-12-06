@@ -1,35 +1,58 @@
 import { searchGames, type GameDetails } from "@/services/cheapshark";
 import { useState, useEffect } from "react";
 import { DetailCard } from "../DetailCard";
-import { FaChevronLeft, FaSearch } from "react-icons/fa";
+import { GameCardSkeleton } from "../skeleton/GameCardSkeleton";
+import { FaChevronLeft, FaExclamationTriangle, FaSearch } from "react-icons/fa";
 
 export default function SearchPage() {
-  const [query, setQuery] = useState<string | null>(null);
+  const [query, setQuery] = useState<string>("");
+  const [queryChecked, setQueryChecked] = useState(false);
   const [results, setResults] = useState<GameDetails[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    setQuery(urlParams.get("query"));
+    setQuery(urlParams.get("query")?.trim() ?? "");
+    setQueryChecked(true);
   }, []);
 
   useEffect(() => {
-    if (!query) return;
+    if (!queryChecked) return;
 
+    if (!query) {
+      setResults([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
     setLoading(true);
+    setError(null);
 
     (async () => {
       try {
-        const games = await searchGames(query || "");
+        const games = await searchGames(query, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         setResults(games);
-      } catch (error) {
-        console.error("Error searching games:", error);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        console.error("Error searching games:", err);
         setResults([]);
+        setError("No se pudieron cargar los resultados de búsqueda.");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     })();
-  }, [query]);
+
+    return () => {
+      controller.abort();
+    };
+  }, [queryChecked, query, retryTick]);
 
   const totalResults = results.length;
 
@@ -46,11 +69,67 @@ export default function SearchPage() {
           </div>
         </a>
 
-        {loading ? (
-          <article className="min-h-[60vh] grid place-content-center">
-            <div className="flex flex-col items-center space-y-4">
-              <div className="animate-spin rounded-full h-16 w-16 border-4 border-gray-700 border-t-blue-500"></div>
-              <p className="text-gray-400">Buscando juegos...</p>
+        {loading || !queryChecked ? (
+          <article role="status" aria-live="polite" aria-label="Buscando juegos">
+            <span className="sr-only">Buscando juegos...</span>
+            <div className="mb-8 md:mb-10 bg-gray-800/50 border border-gray-700/50 rounded-xl p-6 animate-pulse">
+              <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                <div className="space-y-3">
+                  <div className="h-3.5 w-44 rounded bg-gray-700" />
+                  <div className="h-9 w-64 rounded bg-gray-700/80" />
+                </div>
+                <div className="h-8 w-44 rounded-full bg-gray-700/70" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 md:gap-6">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <GameCardSkeleton key={i} variant="detail" />
+              ))}
+            </div>
+          </article>
+        ) : error ? (
+          <article className="min-h-[50vh] grid place-content-center py-12">
+            <div
+              role="alert"
+              className="bg-gray-800/60 backdrop-blur-sm border border-red-500/40 rounded-xl p-8 md:p-10 max-w-xl mx-auto text-center shadow-lg"
+            >
+              <div className="mx-auto mb-6 grid place-content-center h-16 w-16 rounded-full bg-red-500/10 border border-red-500/30 text-red-400">
+                <FaExclamationTriangle className="text-2xl" aria-hidden="true" />
+              </div>
+              <h1 className="text-2xl md:text-3xl font-bold text-white mb-3">
+                Error al buscar
+              </h1>
+              <p className="text-gray-300 mb-6">{error}</p>
+              <button
+                type="button"
+                onClick={() => setRetryTick((n) => n + 1)}
+                className="inline-flex items-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/70 focus:ring-offset-2 focus:ring-offset-gray-900"
+              >
+                Reintentar
+              </button>
+            </div>
+          </article>
+        ) : !query ? (
+          <article className="min-h-[50vh] grid place-content-center py-12">
+            <div className="bg-gray-800/50 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 md:p-10 max-w-xl mx-auto text-center shadow-lg">
+              <div className="mx-auto mb-6 grid place-content-center h-16 w-16 rounded-full bg-gray-900/70 border border-gray-700/60 text-blue-400">
+                <FaSearch className="text-2xl" aria-hidden="true" />
+              </div>
+              <h1 className="text-2xl md:text-3xl font-bold text-white mb-3">
+                Busca un juego
+              </h1>
+              <p className="text-gray-400">
+                Escribe el nombre de un juego en la barra superior para comparar
+                sus precios entre tiendas.
+              </p>
+              <a
+                href="/"
+                className="mt-8 inline-flex items-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/70 focus:ring-offset-2 focus:ring-offset-gray-900"
+              >
+                <FaChevronLeft className="mr-2" />
+                Volver al inicio
+              </a>
             </div>
           </article>
         ) : totalResults > 0 ? (
