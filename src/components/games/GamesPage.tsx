@@ -11,6 +11,7 @@ import { TbRosetteDiscount, TbRosetteDiscountOff } from "react-icons/tb";
 import { FaChevronLeft, FaSteam } from "react-icons/fa";
 import { SiMetacritic } from "react-icons/si";
 import { GameImage } from "@/components/GameImage";
+import { PriceAlertModal } from "@/components/games/PriceAlertModal";
 
 export default function GamesPage() {
   const [id, setId] = useState<string | null>(null);
@@ -131,6 +132,13 @@ export default function GamesPage() {
       ? gameInfo.info.steamAppID
       : null;
 
+  const numericPrices =
+    gameInfo?.deals
+      .map((deal) => parseFloat(deal.price))
+      .filter(Number.isFinite) ?? [];
+  const currentCheapest =
+    numericPrices.length > 0 ? Math.min(...numericPrices) : null;
+
   return (
     <>
       {error || !gameInfo ? (
@@ -175,9 +183,20 @@ export default function GamesPage() {
                     className="max-w-md rounded-xl shadow-2xl group"
                   />
                   <div className="flex-1">
-                    <h1 className="text-3xl lg:text-4xl font-bold mb-4 text-white">
-                      {gameInfo.info.title}
-                    </h1>
+                    <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                      <h1 className="text-3xl lg:text-4xl font-bold text-white min-w-0">
+                        {gameInfo.info.title}
+                      </h1>
+                      {id && (
+                        <PriceAlertModal
+                          gameID={id}
+                          title={gameInfo.info.title}
+                          thumb={gameInfo.info.thumb}
+                          steamAppID={gameInfo.info.steamAppID}
+                          currentPrice={currentCheapest}
+                        />
+                      )}
+                    </div>
                     {(hasSteamRating || hasMetacritic || hasReleaseDate) && (
                       <div className="flex flex-wrap items-center gap-3 mb-4">
                         {hasSteamRating &&
