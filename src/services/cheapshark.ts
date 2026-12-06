@@ -158,6 +158,7 @@ export interface DealsParams {
   metacritic?: number;
   steamRating?: number;
   onSale?: boolean;
+  AAA?: boolean;
 }
 
 export interface GroupedDeal {
@@ -278,6 +279,33 @@ export async function getGameInfo(
   return data;
 }
 
+const IDS_PER_REQUEST = 25;
+
+// Obtener información de varios juegos a la vez (máximo 25 IDs por petición)
+export async function getGamesByIds(
+  ids: string[],
+  signal?: AbortSignal
+): Promise<Record<string, GameInfo | null>> {
+  if (ids.length === 0) return {};
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+    chunks.push(ids.slice(i, i + IDS_PER_REQUEST));
+  }
+
+  const responses = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data } = await fetchJson<Record<string, GameInfo | null>>(
+        `${BASE_URL}/games?ids=${chunk.map(encodeURIComponent).join(',')}`,
+        { signal }
+      );
+      return data;
+    })
+  );
+
+  return Object.assign({}, ...responses);
+}
+
 // Obtener reseñas y metadatos de una oferta; el dealID devuelto por /games?id=
 // ya viene URL-encoded, por eso no se vuelve a aplicar encodeURIComponent.
 export async function getDealLookup(
@@ -289,6 +317,63 @@ export async function getDealLookup(
     { signal }
   );
   return data;
+}
+
+// El endpoint /alerts responde en texto plano ("true", "false" o "Invalid Request"),
+// no en JSON, por eso se consume con res.text() en lugar de fetchJson.
+async function fetchAlertAction(
+  params: Record<string, string>,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const sp = new URLSearchParams(params);
+  const response = await fetch(`${BASE_URL}/alerts?${sp}`, { signal });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+  const text = (await response.text()).trim().toLowerCase();
+  return text !== 'false';
+}
+
+export async function setPriceAlert(
+  params: { email: string; gameID: string; price: number },
+  signal?: AbortSignal
+): Promise<boolean> {
+  return fetchAlertAction(
+    {
+      action: 'set',
+      email: params.email,
+      gameID: params.gameID,
+      price: params.price.toFixed(2),
+    },
+    signal
+  );
+}
+
+export async function requestAlertsManageEmail(
+  email: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  return fetchAlertAction(
+    {
+      action: 'manage',
+      email,
+    },
+    signal
+  );
+}
+
+export async function deletePriceAlert(
+  params: { email: string; gameID: string },
+  signal?: AbortSignal
+): Promise<boolean> {
+  return fetchAlertAction(
+    {
+      action: 'delete',
+      email: params.email,
+      gameID: params.gameID,
+    },
+    signal
+  );
 }
 
 // Reconstruye URLs de portada de mayor resolución cuando la tienda ofrece una variante conocida
