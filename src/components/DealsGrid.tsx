@@ -8,23 +8,57 @@ import {
 } from '../services/cheapshark';
 import type { Deal, DealsParams, Store } from '../services/cheapshark';
 import { GameCard } from './GameCard';
-import { DEFAULT_SORT, FilterBar, VALID_SORTS } from './FilterBar';
+import {
+  countAdvanced,
+  DEFAULT_ADVANCED,
+  DEFAULT_SORT,
+  FilterBar,
+  VALID_METACRITIC,
+  VALID_PRICES,
+  VALID_SORTS,
+  VALID_STEAM_RATINGS,
+  type AdvancedFilters,
+} from './FilterBar';
 import { GameCardSkeleton } from './skeleton/GameCardSkeleton';
 
 const PAGE_SIZE = 60;
 const INITIAL_SKELETON_COUNT = 12;
 const PAGINATION_SKELETON_COUNT = 4;
 
-function parseFiltersFromUrl(): { store: string; sort: string } {
+function parseFiltersFromUrl(): {
+  store: string;
+  sort: string;
+  advanced: AdvancedFilters;
+} {
   const params = new URLSearchParams(window.location.search);
   const rawStore = params.get('store')?.trim() ?? '';
   const store = /^\d+$/.test(rawStore) ? rawStore : '';
   const rawSort = params.get('sort')?.trim() ?? '';
   const sort = VALID_SORTS.has(rawSort) ? rawSort : DEFAULT_SORT;
-  return { store, sort };
+
+  const rawMaxPrice = params.get('maxPrice')?.trim() ?? '';
+  const maxPrice = VALID_PRICES.has(rawMaxPrice) ? rawMaxPrice : '';
+
+  const rawSteam = params.get('steam')?.trim() ?? '';
+  const steamRating = VALID_STEAM_RATINGS.has(rawSteam) ? rawSteam : '';
+
+  const rawMc = params.get('mc')?.trim() ?? '';
+  const metacritic = VALID_METACRITIC.has(rawMc) ? rawMc : '';
+
+  const aaa = params.get('aaa') === '1';
+
+  return {
+    store,
+    sort,
+    advanced: { maxPrice, steamRating, metacritic, aaa },
+  };
 }
 
-function syncFiltersToUrl(store: string, sort: string) {
+function syncFiltersToUrl(
+  store: string,
+  sort: string,
+  advanced: AdvancedFilters
+) {
   const url = new URL(window.location.href);
   if (store) {
     url.searchParams.set('store', store);
@@ -36,6 +70,30 @@ function syncFiltersToUrl(store: string, sort: string) {
     url.searchParams.set('sort', sort);
   } else {
     url.searchParams.delete('sort');
+  }
+
+  if (advanced.maxPrice !== '') {
+    url.searchParams.set('maxPrice', advanced.maxPrice);
+  } else {
+    url.searchParams.delete('maxPrice');
+  }
+
+  if (advanced.steamRating !== '') {
+    url.searchParams.set('steam', advanced.steamRating);
+  } else {
+    url.searchParams.delete('steam');
+  }
+
+  if (advanced.metacritic !== '') {
+    url.searchParams.set('mc', advanced.metacritic);
+  } else {
+    url.searchParams.delete('mc');
+  }
+
+  if (advanced.aaa) {
+    url.searchParams.set('aaa', '1');
+  } else {
+    url.searchParams.delete('aaa');
   }
 
   if (url.search !== window.location.search) {
@@ -51,6 +109,7 @@ export const DealsGrid: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [selectedStore, setSelectedStore] = useState('');
   const [sortBy, setSortBy] = useState<string>(DEFAULT_SORT);
+  const [advanced, setAdvanced] = useState<AdvancedFilters>(DEFAULT_ADVANCED);
   const [filtersReady, setFiltersReady] = useState(false);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -105,6 +164,15 @@ export const DealsGrid: React.FC = () => {
             sortBy: sortBy as DealsParams['sortBy'],
             pageSize: PAGE_SIZE,
             pageNumber: currentPage,
+            upperPrice:
+              advanced.maxPrice !== '' ? Number(advanced.maxPrice) : undefined,
+            steamRating: advanced.steamRating
+              ? Number(advanced.steamRating)
+              : undefined,
+            metacritic: advanced.metacritic
+              ? Number(advanced.metacritic)
+              : undefined,
+            AAA: advanced.aaa ? true : undefined,
           },
           controller.signal
         );
@@ -148,7 +216,15 @@ export const DealsGrid: React.FC = () => {
         }
       }
     },
-    [selectedStore, sortBy, page]
+    [
+      selectedStore,
+      sortBy,
+      advanced.maxPrice,
+      advanced.steamRating,
+      advanced.metacritic,
+      advanced.aaa,
+      page,
+    ]
   );
 
   useEffect(() => {
@@ -157,9 +233,10 @@ export const DealsGrid: React.FC = () => {
 
   useEffect(() => {
     const applyFromUrl = () => {
-      const { store, sort } = parseFiltersFromUrl();
+      const { store, sort, advanced: nextAdvanced } = parseFiltersFromUrl();
       setSelectedStore(store);
       setSortBy(sort);
+      setAdvanced(nextAdvanced);
     };
 
     applyFromUrl();
@@ -175,7 +252,15 @@ export const DealsGrid: React.FC = () => {
     return () => {
       abortRef.current?.abort();
     };
-  }, [filtersReady, selectedStore, sortBy]);
+  }, [
+    filtersReady,
+    selectedStore,
+    sortBy,
+    advanced.maxPrice,
+    advanced.steamRating,
+    advanced.metacritic,
+    advanced.aaa,
+  ]);
 
   useEffect(() => {
     if (
@@ -206,18 +291,24 @@ export const DealsGrid: React.FC = () => {
 
   const handleStoreChange = (nextStore: string) => {
     setSelectedStore(nextStore);
-    syncFiltersToUrl(nextStore, sortBy);
+    syncFiltersToUrl(nextStore, sortBy, advanced);
   };
 
   const handleSortChange = (nextSort: string) => {
     setSortBy(nextSort);
-    syncFiltersToUrl(selectedStore, nextSort);
+    syncFiltersToUrl(selectedStore, nextSort, advanced);
+  };
+
+  const handleAdvancedChange = (nextAdvanced: AdvancedFilters) => {
+    setAdvanced(nextAdvanced);
+    syncFiltersToUrl(selectedStore, sortBy, nextAdvanced);
   };
 
   const handleResetFilters = () => {
     setSelectedStore('');
     setSortBy(DEFAULT_SORT);
-    syncFiltersToUrl('', DEFAULT_SORT);
+    setAdvanced(DEFAULT_ADVANCED);
+    syncFiltersToUrl('', DEFAULT_SORT, DEFAULT_ADVANCED);
   };
 
   const loadMore = () => {
@@ -225,7 +316,9 @@ export const DealsGrid: React.FC = () => {
     loadDeals(false, page + 1);
   };
 
-  const hasActiveFilters = selectedStore !== '' || sortBy !== DEFAULT_SORT;
+  const hasAdvancedFilters = countAdvanced(advanced) > 0;
+  const hasActiveFilters =
+    selectedStore !== '' || sortBy !== DEFAULT_SORT || hasAdvancedFilters;
   const selectedStoreName = selectedStore
     ? storeMap.get(selectedStore)?.storeName
     : undefined;
@@ -236,8 +329,10 @@ export const DealsGrid: React.FC = () => {
         stores={stores}
         selectedStore={selectedStore}
         sortBy={sortBy}
+        advanced={advanced}
         onStoreChange={handleStoreChange}
         onSortChange={handleSortChange}
+        onAdvancedChange={handleAdvancedChange}
         onReset={handleResetFilters}
       />
 
@@ -288,11 +383,13 @@ export const DealsGrid: React.FC = () => {
             No se encontraron ofertas
           </h2>
           <p className="text-gray-400 mb-6">
-            {selectedStore
-              ? selectedStoreName
-                ? `No hay ofertas disponibles para ${selectedStoreName} en este momento.`
-                : 'No hay ofertas disponibles para la tienda seleccionada en este momento.'
-              : 'No hay ofertas disponibles en este momento.'}
+            {hasAdvancedFilters
+              ? 'No hay ofertas que coincidan con los filtros seleccionados.'
+              : selectedStore
+                ? selectedStoreName
+                  ? `No hay ofertas disponibles para ${selectedStoreName} en este momento.`
+                  : 'No hay ofertas disponibles para la tienda seleccionada en este momento.'
+                : 'No hay ofertas disponibles en este momento.'}
           </p>
           {hasActiveFilters && (
             <button
@@ -300,7 +397,7 @@ export const DealsGrid: React.FC = () => {
               onClick={handleResetFilters}
               className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400"
             >
-              Ver todas las tiendas
+              {hasAdvancedFilters ? 'Limpiar filtros' : 'Ver todas las tiendas'}
             </button>
           )}
         </div>
