@@ -3,11 +3,13 @@ import { SearchBar } from "./SearchBar";
 import ControlIcon from "@/assets/ControlIcon.astro";
 import HomeIcon from "@/assets/HomeIcon.astro";
 import StoreIcon from "@/assets/StoreIcon.astro";
+import BellIcon from "@/assets/BellIcon.astro";
 
 const path = Astro.url.pathname;
 const links = [
   { href: "/", label: "Inicio", Icon: HomeIcon },
   { href: "/stores", label: "Tiendas", Icon: StoreIcon },
+  { href: "/alerts", label: "Alertas", Icon: BellIcon },
 ];
 const isActive = (href: string) =>
   href === "/" ? path === "/" : path.startsWith(href);
